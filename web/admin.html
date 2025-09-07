@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>tinyimg2url — Admin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config={theme:{extend:{colors:{violet:{600:'#7c3aed'}}}}};</script>
+  <style>*{font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif}</style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-white via-purple-50 to-purple-100">
+  <header class="sticky top-0 z-10 bg-white/70 border-b border-purple-200 backdrop-blur">
+    <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
+      <a class="font-extrabold" href="/">tiny<img2url> • Admin</a>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-10 space-y-10">
+    <section class="rounded-2xl border bg-white p-5">
+      <h2 class="text-xl font-bold mb-3">Admin auth</h2>
+      <div class="grid sm:grid-cols-2 gap-3">
+        <label class="text-sm">Admin Token
+          <input id="admintoken" class="mt-1 w-full px-3 py-2 rounded-md border" placeholder="enter token">
+        </label>
+        <label class="text-sm">API Base URL
+          <input id="base" class="mt-1 w-full px-3 py-2 rounded-md border" placeholder="https://<railway>.app">
+        </label>
+      </div>
+      <button id="save" class="mt-3 px-3 py-2 rounded-md bg-violet-600 text-white">Save</button>
+      <p class="text-xs text-slate-500 mt-2">Stored in localStorage. Sent as <code>Authorization: Bearer</code> to /admin/api.</p>
+    </section>
+
+    <section id="clients" class="rounded-2xl border bg-white p-5">
+      <h2 class="text-xl font-bold mb-3">Clients</h2>
+      <form id="mkclient" class="grid md:grid-cols-4 gap-3 items-end">
+        <label class="text-sm">Name <input id="name" class="mt-1 w-full px-3 py-2 rounded-md border"></label>
+        <label class="text-sm">Plan <select id="plan" class="mt-1 w-full px-3 py-2 rounded-md border"><option>free</option><option>paid</option></select></label>
+        <label class="text-sm">RPM <input id="rpm" type="number" value="120" class="mt-1 w-full px-3 py-2 rounded-md border"></label>
+        <label class="text-sm">Daily <input id="daily" type="number" value="1000" class="mt-1 w-full px-3 py-2 rounded-md border"></label>
+        <button class="md:col-span-4 px-3 py-2 rounded-md bg-black text-white">Create client</button>
+      </form>
+      <div class="mt-5 overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead><tr class="text-left text-slate-500"><th class="p-2">Name</th><th class="p-2">Plan</th><th class="p-2">API Key</th><th class="p-2">RPM</th><th class="p-2">Daily</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const $ = s=>document.querySelector(s);
+    const st = {
+      get base(){ return localStorage.getItem('i2u_base') || '' },
+      set base(v){ localStorage.setItem('i2u_base', v || '') },
+      get token(){ return localStorage.getItem('i2u_admin') || '' },
+      set token(v){ localStorage.setItem('i2u_admin', v || '') },
+    };
+    $('#admintoken').value = st.token; $('#base').value = st.base;
+    $('#save').onclick = ()=>{ st.token=$('#admintoken').value.trim(); st.base=$('#base').value.trim(); alert('Saved'); };
+
+    async function call(method, path, body){
+      const res = await fetch(st.base.replace(/\/$/,'') + path, {
+        method,
+        headers: { 'Authorization': 'Bearer '+st.token, 'Content-Type': 'application/json' },
+        body: body?JSON.stringify(body):undefined
+      });
+      const js = await res.json().catch(()=>({}));
+      if(!res.ok) throw new Error(js.error||('Status '+res.status));
+      return js;
+    }
+    async function loadClients(){
+      try{
+        const js = await call('GET','/admin/api/clients');
+        const rows = (js.clients||[]).map(c=>`<tr class="border-t"><td class="p-2">${c.name||''}</td><td class="p-2">${c.plan||''}</td><td class="p-2"><code>${c.apiKey||''}</code></td><td class="p-2">${(c.limits&&c.limits.rpm)||''}</td><td class="p-2">${(c.limits&&c.limits.daily)||''}</td></tr>`).join('');
+        $('#rows').innerHTML = rows || '<tr><td class="p-2 text-slate-500" colspan="5">No clients.</td></tr>';
+      }catch(e){ $('#rows').innerHTML = '<tr><td class="p-2 text-red-600" colspan="5">Check base/token.</td></tr>'; }
+    }
+    $('#mkclient').addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      try{
+        const body = { name: $('#name').value.trim(), plan: $('#plan').value, rpm: parseInt($('#rpm').value,10), daily: parseInt($('#daily').value,10) };
+        const js = await call('POST','/admin/api/clients/create', body);
+        alert('Created! API Key: ' + js.apiKey);
+        loadClients();
+      }catch(err){ alert(err.message); }
+    });
+    loadClients();
+  </script>
+</body>
+</html>
